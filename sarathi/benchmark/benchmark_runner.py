@@ -244,10 +244,15 @@ class BenchmarkRunnerLauncher:
             if x.startswith("node:") and x != "node:__internal_head__"
         ]
 
-        runner_ip = f"node:{get_ip()}"
-
-        ip_addresses.remove(runner_ip)
-        ip_addresses.insert(0, runner_ip)
+        # Use the first available cluster node as the runner IP instead of get_ip()
+        # This fixes the issue where get_ip() returns a different IP than what's registered in Ray
+        if ip_addresses:
+            runner_ip = ip_addresses[0]
+            # Move the runner IP to the front of the list (it's already there, so no need to remove/insert)
+        else:
+            # Fallback to the original logic if no nodes are found
+            runner_ip = f"node:{get_ip()}"
+            ip_addresses.insert(0, runner_ip)
 
         num_nodes = len(ip_addresses)
         assert num_nodes > 0, "No nodes found in the cluster"
