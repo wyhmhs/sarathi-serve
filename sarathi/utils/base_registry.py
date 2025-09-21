@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from sarathi.utils.base_int_enum import BaseIntEnum
+from sarathi.benchmark.types import BaseIntEnum
 
 
 class BaseRegistry(ABC):
