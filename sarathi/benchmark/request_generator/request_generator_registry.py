@@ -4,6 +4,9 @@ from sarathi.benchmark.request_generator.synthetic_request_generator import (
 from sarathi.benchmark.request_generator.trace_replay_request_generator import (
     TraceReplayRequestGenerator,
 )
+from sarathi.benchmark.request_generator.hybrid_trace_dos_request_generator import (
+    HybridTraceDoSRequestGenerator,
+)
 from sarathi.benchmark.types import RequestGeneratorType
 from sarathi.utils.base_registry import BaseRegistry
 
@@ -20,4 +23,7 @@ RequestGeneratorRegistry.register(
 )
 RequestGeneratorRegistry.register(
     RequestGeneratorType.TRACE_REPLAY, TraceReplayRequestGenerator
+)
+RequestGeneratorRegistry.register(
+    RequestGeneratorType.HYBRID_TRACE_DOS, HybridTraceDoSRequestGenerator
 )

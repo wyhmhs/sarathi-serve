@@ -102,9 +102,19 @@ def detokenize_incrementally(
             new_tokens = tokenizer.convert_ids_to_tokens(
                 all_input_ids[-6:], skip_special_tokens=skip_special_tokens
             )
+            # Check for None values in new_tokens
+            if new_tokens is None:
+                logger.warning("convert_ids_to_tokens returned None for first iteration")
+                new_tokens = ["[UNK]"] * 6
+            elif any(token is None for token in new_tokens):
+                logger.debug("Found None tokens in first iteration, replacing with [UNK]")
+                new_tokens = [token if token is not None else "[UNK]" for token in new_tokens]
         except ValueError as e:
             new_tokens = ["[UNK]"] * 6
             logger.warning(f"Warning: {e}", flush=True)
+        except Exception as e:
+            logger.error(f"Unexpected error in convert_ids_to_tokens: {e}")
+            new_tokens = ["[UNK]"] * 6
 
         output_tokens = new_tokens
         # 5 is an arbitrary value that should work for all
@@ -118,28 +128,48 @@ def detokenize_incrementally(
             new_tokens = tokenizer.convert_ids_to_tokens(
                 [new_token_id], skip_special_tokens=skip_special_tokens
             )
+            # Check for None values in new_tokens
+            if new_tokens is None:
+                logger.warning("convert_ids_to_tokens returned None for new token")
+                new_tokens = [prev_tokens[-1] if prev_tokens else "[UNK]"]
+            elif any(token is None for token in new_tokens):
+                logger.debug("Found None tokens in new iteration, filtering them out")
+                new_tokens = [token if token is not None else "[UNK]" for token in new_tokens]
         except ValueError as e:
-            new_tokens = [prev_tokens[-1]]
+            new_tokens = [prev_tokens[-1] if prev_tokens else "[UNK]"]
             logger.warning(f"Warning: {e}", flush=True)
+        except Exception as e:
+            logger.error(f"Unexpected error in convert_ids_to_tokens: {e}")
+            new_tokens = [prev_tokens[-1] if prev_tokens else "[UNK]"]
+        
         output_tokens = prev_tokens + new_tokens
 
     # The prefix text is necessary only to defeat cleanup algorithms in
     # the decode which decide to add a space or not depending on the
     # surrounding ids.
+    
+    # Simple fix: filter out None tokens before string conversion
+    def filter_none_tokens(tokens):
+        return [token for token in tokens if token is not None]
+    
     if tokenizer.is_fast or not tokenizer.get_added_vocab():
-        prefix_text = tokenizer.convert_tokens_to_string(
-            output_tokens[prefix_offset:read_offset]
-        )
-        new_text = tokenizer.convert_tokens_to_string(output_tokens[prefix_offset:])
+        prefix_tokens = filter_none_tokens(output_tokens[prefix_offset:read_offset])
+        all_tokens = filter_none_tokens(output_tokens[prefix_offset:])
+        
+        prefix_text = tokenizer.convert_tokens_to_string(prefix_tokens)
+        new_text = tokenizer.convert_tokens_to_string(all_tokens)
     else:
+        prefix_tokens = filter_none_tokens(output_tokens[prefix_offset:read_offset])
+        all_tokens = filter_none_tokens(output_tokens[prefix_offset:])
+        
         prefix_text = _convert_tokens_to_string_with_added_encoders(
             tokenizer,
-            output_tokens[prefix_offset:read_offset],
+            prefix_tokens,
             skip_special_tokens=skip_special_tokens,
         )
         new_text = _convert_tokens_to_string_with_added_encoders(
             tokenizer,
-            output_tokens[prefix_offset:],
+            all_tokens,
             skip_special_tokens=skip_special_tokens,
         )
 

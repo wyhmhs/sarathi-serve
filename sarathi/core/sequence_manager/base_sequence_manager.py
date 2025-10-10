@@ -1,3 +1,4 @@
+import logging
 from abc import ABC, abstractmethod
 from typing import List, Optional, Tuple
 
@@ -12,6 +13,9 @@ from sarathi.core.datatypes.sequence import (
 )
 from sarathi.core.datatypes.sequence_status import SequenceStatus
 from sarathi.utils.threading_utils import synchronized
+
+
+logger = logging.getLogger(__name__)
 
 
 class BaseSequenceManager(ABC):
@@ -96,6 +100,15 @@ class BaseSequenceManager(ABC):
         assert not seq.is_finished()
 
         if not seq.prompt_processing_finished:
+            if prompt_chunk_len <= 0:
+                logger.warning(
+                    "Skipping prompt update for seq %s due to non-positive chunk length: %s (processed=%s, total=%s)",
+                    seq_id,
+                    prompt_chunk_len,
+                    seq.get_num_prompt_tokens_processed(),
+                    seq.get_prompt_len(),
+                )
+                return
             seq.update_prompt_tokens_processed(prompt_chunk_len)
             return
 

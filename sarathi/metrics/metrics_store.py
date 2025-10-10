@@ -289,6 +289,13 @@ class MetricsStore(metaclass=Singleton):
                 self._get_seq_id(seq.seq_id),
                 seq.state.arrived_at - self._last_request_arrived_at,
             )
+        # Record DoS request information
+        self.seq_metrics_histogram[
+            SequenceMetricsHistogram.REQUEST_IS_DOS
+        ].put(
+            self._get_seq_id(seq.seq_id),
+            1 if seq.is_dos_request else 0,
+        )
         self._last_request_arrived_at = seq.state.arrived_at
 
     @if_write_metrics
@@ -759,6 +766,7 @@ class MetricsStore(metaclass=Singleton):
         )
 
     def _store_seq_metrics(self, base_plot_path: str):
+        # Save ALL requests (including DoS) to sequence_metrics.csv
         all_seq_metrics = list(self.seq_metrics_time_distributions.values()) + list(
             self.seq_metrics_histogram.values()
         )
@@ -770,11 +778,52 @@ class MetricsStore(metaclass=Singleton):
             file_name="sequence_metrics",
         )
 
-        for dataseries in self.seq_metrics_histogram.values():
+        # For plots and additional CSV files, filter out DoS requests
+        # Get the DoS request IDs to exclude
+        dos_request_dataseries = self.seq_metrics_histogram[SequenceMetricsHistogram.REQUEST_IS_DOS]
+        dos_request_ids = set()
+        for x, y in dos_request_dataseries.data_series:
+            if y == 1:  # DoS request
+                dos_request_ids.add(x)
+
+        # Create filtered versions of the data series for plotting (normal requests only)
+        filtered_seq_histogram = {}
+        filtered_seq_time_distributions = {}
+        
+        for metric_name, dataseries in self.seq_metrics_histogram.items():
+            if metric_name == SequenceMetricsHistogram.REQUEST_IS_DOS:
+                continue  # Skip DoS marking column for plots
+            filtered_data = [(x, y) for x, y in dataseries.data_series if x not in dos_request_ids]
+            if filtered_data:  # Only create plots if there's normal request data
+                filtered_dataseries = DataSeries(dataseries.x_name, dataseries.y_name)
+                filtered_dataseries.data_series.extend(filtered_data)
+                filtered_seq_histogram[metric_name] = filtered_dataseries
+
+        for metric_name, dataseries in self.seq_metrics_time_distributions.items():
+            filtered_data = [(x, y) for x, y in dataseries.data_series if x not in dos_request_ids]
+            if filtered_data:  # Only create plots if there's normal request data
+                filtered_dataseries = DataSeries(dataseries.x_name, dataseries.y_name)
+                filtered_dataseries.data_series.extend(filtered_data)
+                filtered_seq_time_distributions[metric_name] = filtered_dataseries
+
+        # Generate plots using only normal requests
+        for dataseries in filtered_seq_histogram.values():
             dataseries.plot_histogram(base_plot_path, dataseries.y_name)
 
-        for dataseries in self.seq_metrics_time_distributions.values():
+        for dataseries in filtered_seq_time_distributions.values():
             dataseries.plot_cdf(base_plot_path, dataseries.y_name, TIME_STR)
+
+        # Save filtered metrics (normal requests only) to plots directory for analysis
+        if filtered_seq_histogram or filtered_seq_time_distributions:
+            filtered_all_seq_metrics = list(filtered_seq_time_distributions.values()) + list(
+                filtered_seq_histogram.values()
+            )
+            self._save_as_csv(
+                dataseries_list=filtered_all_seq_metrics,
+                key_to_join=REQUEST_ID_STR,
+                base_path=base_plot_path,
+                file_name="normal_requests_metrics",
+            )
 
     def _store_batch_metrics(self, base_plot_path: str):
         if self._keep_individual_batch_metrics:
@@ -853,6 +902,13 @@ class MetricsStore(metaclass=Singleton):
     @check_enabled
     @if_write_metrics
     def plot(self):
+        # Check if plots are enabled in configuration
+        if not getattr(self._config, 'enable_plots', True):
+            logger.info("Plots directory generation disabled by configuration (enable_plots=false)")
+            # Still generate clear performance analysis
+            self._generate_clear_performance_analysis()
+            return
+            
         base_plot_path = f"{self._output_dir}/plots/"
         os.makedirs(base_plot_path, exist_ok=True)
 
@@ -862,6 +918,27 @@ class MetricsStore(metaclass=Singleton):
         self._store_chrome_trace()
         self._store_request_outputs()
         self._store_operation_metrics(base_plot_path)
+        
+        # Generate clear performance analysis for normal requests
+        self._generate_clear_performance_analysis()
+
+    def _generate_clear_performance_analysis(self):
+        """Generate clear performance analysis for normal requests only"""
+        try:
+            from sarathi.analysis.clear_performance_analyzer import ClearPerformanceAnalyzer
+            
+            sequence_metrics_path = f"{self._output_dir}/sequence_metrics.csv"
+            clear_plots_dir = f"{self._output_dir}/clear_plots"
+            
+            if os.path.exists(sequence_metrics_path):
+                analyzer = ClearPerformanceAnalyzer(sequence_metrics_path)
+                analyzer.run_full_analysis(clear_plots_dir)
+                logger.info(f"Clear performance analysis completed for {clear_plots_dir}")
+            else:
+                logger.warning(f"Sequence metrics file not found: {sequence_metrics_path}")
+                
+        except Exception as e:
+            logger.error(f"Error generating clear performance analysis: {e}")
 
     @check_enabled
     def merge(self, other: "MetricsStore"):

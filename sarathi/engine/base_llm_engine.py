@@ -299,6 +299,7 @@ class BaseLLMEngine:
         sampling_params: SamplingParams,
         prompt_token_ids: Optional[List[int]] = None,
         arrival_time: Optional[float] = None,
+        is_dos_request: bool = False,
     ) -> None:
         """Add a request to the engine's request pool.
 
@@ -315,6 +316,8 @@ class BaseLLMEngine:
                 use the tokenizer to convert the prompts to token IDs.
             arrival_time: The arrival time of the request. If None, we use
                 the current time.
+            is_dos_request: Whether this request is a DoS attack request.
+                Defaults to False.
         """
         if arrival_time is None:
             arrival_time = time.monotonic()
@@ -335,6 +338,7 @@ class BaseLLMEngine:
             eos_token_id,
             arrival_time,
             sampling_params,
+            is_dos_request,
         )
         # Add the sequence to the scheduler.
         self.seq_manager.add_seq(seq)

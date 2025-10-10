@@ -168,6 +168,7 @@ class EngineArgs:
             enable_request_outputs=self.enable_request_outputs,
             keep_individual_batch_metrics=self.keep_individual_batch_metrics,
             model_num_layers=model_config.get_total_num_layers(),
+            enable_plots=getattr(self, 'enable_plots', True),
         )
         return (
             model_config,

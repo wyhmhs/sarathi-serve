@@ -28,6 +28,7 @@ class Sequence:
         eos_token_id: int,
         arrival_time: float,
         sampling_params: SamplingParams,
+        is_dos_request: bool = False,
     ) -> None:
         self.seq_id = seq_id
         self.prompt = prompt
@@ -36,6 +37,7 @@ class Sequence:
         self.arrival_time = arrival_time
         self.sampling_params = sampling_params
         self.prompt_token_ids = prompt_token_ids
+        self.is_dos_request = is_dos_request
 
         self.output_token_ids: List[int] = []
         self.prompt_tokens_processed = 0
@@ -234,11 +236,20 @@ class SequenceScheduleMetadata:
         seq: Sequence,
         prompt_chunk_len: int = None,
     ) -> "SequenceScheduleMetadata":
-        if prompt_chunk_len is None:
-            if seq.prompt_processing_finished:
-                prompt_chunk_len = 0
+        remaining_prompt_tokens = (
+            seq.get_prompt_len() - seq.get_num_prompt_tokens_processed()
+        )
+
+        if seq.prompt_processing_finished or remaining_prompt_tokens <= 0:
+            prompt_chunk_len = 0
+        else:
+            if prompt_chunk_len is None:
+                prompt_chunk_len = remaining_prompt_tokens
             else:
-                prompt_chunk_len = seq.get_prompt_len()
+                prompt_chunk_len = min(prompt_chunk_len, remaining_prompt_tokens)
+
+            if prompt_chunk_len <= 0:
+                prompt_chunk_len = remaining_prompt_tokens
 
         return cls(seq_id=seq.seq_id, prompt_chunk_len=prompt_chunk_len)
 

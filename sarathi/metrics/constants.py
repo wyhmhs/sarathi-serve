@@ -85,6 +85,7 @@ class SequenceMetricsHistogram(enum.Enum):
     REQUEST_NUM_RESTARTS = "request_num_restarts"
     REQUEST_NUM_PAUSES = "request_num_pauses"
     REQUEST_NUM_IGNORED = "request_num_ignored"
+    REQUEST_IS_DOS = "request_is_dos"  # New: Track DoS requests (0=normal, 1=DoS)
 
 
 class BatchMetricsCountDistribution(enum.Enum):

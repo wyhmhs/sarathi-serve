@@ -116,17 +116,18 @@ class BenchmarkRunner:
     ) -> SamplingParams:
         sampling_params = SamplingParams(
             ignore_eos=True,
-            max_tokens=request.num_decode_tokens,
+            max_tokens=int(request.num_decode_tokens),
             temperature=0,
             top_p=1.0,
         )
-        prompt_token_ids = [1] * request.num_prefill_tokens
+        prompt_token_ids = [1] * int(request.num_prefill_tokens)
 
         return {
             "prompt": None,
             "prompt_token_ids": prompt_token_ids,
             "sampling_params": sampling_params,
             "arrival_time": first_request_time + request.arrived_at,
+            "is_dos_request": request.is_dos_request,
         }
 
     def warmup(self) -> None:
@@ -320,11 +321,15 @@ class BenchmarkRunnerLauncher:
             wandb_project=self._config.metrics_store_wandb_project,
             wandb_group=self._config.metrics_store_wandb_group,
             wandb_run_name=self._config.metrics_store_wandb_run_name,
+            wandb_sweep_id=self._config.metrics_store_wandb_sweep_id,
+            wandb_run_id=self._config.metrics_store_wandb_run_id,
             enable_op_level_metrics=self._config.metrics_store_enable_op_level_metrics,
             enable_cpu_op_level_metrics=self._config.metrics_store_enable_cpu_op_level_metrics,
             enable_chrome_trace=self._config.write_chrome_trace,
             enable_request_outputs=self._config.metrics_store_enable_request_outputs,
             keep_individual_batch_metrics=self._config.metrics_store_keep_individual_batch_metrics,
+            model_num_layers=1,  # dummy value for aggregate metrics
+            enable_plots=self._config.metrics_store_enable_plots,
         )
         metrics_store = MetricsStore(metric_config)
         metrics_store.mark_initial_memory_profiling_done()
